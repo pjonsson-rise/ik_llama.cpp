@@ -2441,11 +2441,11 @@ void iqk_convert_q4_k_r4_q8_k_r16(int n, const void * vx, size_t bx, void * vy, 
                     const int Ld = (src.scales_l[j] & 0xf) | ((h & 3) << 4);
                     const int Lm = (src.scales_l[j] >>  4) | (((h >> 2) & 3) << 4);
                     const uint8_t * q = src.qs + 64*ib32 + 4*kk;
-                    uint32_t w[4];
-                    std::memcpy(w+0, q +  0, 4); std::memcpy(w+1, q + 32, 4);
-                    std::memcpy(w+2, q + 16, 4); std::memcpy(w+3, q + 48, 4);
+                    int32_t w0, w1, w2, w3;
+                    std::memcpy(&w0, q +  0, 4); std::memcpy(&w1, q + 32, 4);
+                    std::memcpy(&w2, q + 16, 4); std::memcpy(&w3, q + 48, 4);
                     auto v   = _mm256_permutevar8x32_epi32(
-                                   _mm256_castsi128_si256(_mm_loadu_si128((const __m128i *)w)), perm);
+                                   _mm256_castsi128_si256(_mm_setr_epi32(w0, w1, w2, w3)), perm);
                     auto nib = _mm256_blend_epi32(_mm256_and_si256(v, m4),
                                                   _mm256_and_si256(_mm256_srli_epi16(v, 4), m4), 0xCC);
                     auto q1 = _mm256_mullo_epi16(_mm256_cvtepi8_epi16(_mm256_castsi256_si128(nib)),
@@ -2597,11 +2597,11 @@ void iqk_convert_q5_k_r4_q8_k_r16(int n, const void * vx, size_t bx, void * vy, 
                     const int Ld = (src.scales_l[j] & 0xf) | ((h & 3) << 4);
                     const int Lm = (src.scales_l[j] >>  4) | (((h >> 2) & 3) << 4);
                     const uint8_t * q = src.qs + 64*ib32 + 4*kk;
-                    uint32_t w[4];
-                    std::memcpy(w+0, q +  0, 4); std::memcpy(w+1, q + 32, 4);
-                    std::memcpy(w+2, q + 16, 4); std::memcpy(w+3, q + 48, 4);
+                    int32_t w0, w1, w2, w3;
+                    std::memcpy(&w0, q +  0, 4); std::memcpy(&w1, q + 32, 4);
+                    std::memcpy(&w2, q + 16, 4); std::memcpy(&w3, q + 48, 4);
                     auto v   = _mm256_permutevar8x32_epi32(
-                                   _mm256_castsi128_si256(_mm_loadu_si128((const __m128i *)w)), perm);
+                                   _mm256_castsi128_si256(_mm_setr_epi32(w0, w1, w2, w3)), perm);
                     auto nib = _mm256_blend_epi32(_mm256_and_si256(v, m4),
                                                   _mm256_and_si256(_mm256_srli_epi16(v, 4), m4), 0xCC);
                     uint32_t h32; std::memcpy(&h32, src.qh + 16*ib32 + 4*kk, 4);
@@ -2765,16 +2765,17 @@ void iqk_convert_q6_k_r4_q8_k_r16(int n, const void * vx, size_t bx, void * vy, 
                     ls[2*ib32+1] = src.scales[8*ib32 + kk + 4];
                     const uint8_t * ql = src.ql + 64*ib32 + 4*kk;
                     const uint8_t * qh = src.qh + 32*ib32 + 4*kk;
-                    uint32_t w[4], h[2];
-                    std::memcpy(w+0, ql +  0, 4); std::memcpy(w+1, ql + 32, 4);
-                    std::memcpy(w+2, ql + 16, 4); std::memcpy(w+3, ql + 48, 4);
-                    std::memcpy(h+0, qh +  0, 4); std::memcpy(h+1, qh + 16, 4);
+                    int32_t w0, w1, w2, w3;
+                    int32_t h0, h1;
+                    std::memcpy(&w0, ql +  0, 4); std::memcpy(&w1, ql + 32, 4);
+                    std::memcpy(&w2, ql + 16, 4); std::memcpy(&w3, ql + 48, 4);
+                    std::memcpy(&h0, qh +  0, 4); std::memcpy(&h1, qh + 16, 4);
                     auto v   = _mm256_permutevar8x32_epi32(
-                                   _mm256_castsi128_si256(_mm_loadu_si128((const __m128i *)w)), perm);
+                                   _mm256_castsi128_si256(_mm_setr_epi32(w0, w1, w2, w3)), perm);
                     auto lo  = _mm256_blend_epi32(_mm256_and_si256(v, m4),
                                                   _mm256_and_si256(_mm256_srli_epi16(v, 4), m4), 0xCC);
                     auto vh  = _mm256_permutevar8x32_epi32(
-                                   _mm256_castsi128_si256(_mm_loadl_epi64((const __m128i *)h)), bcast);
+                                   _mm256_castsi128_si256(_mm_setr_epi32(h0, h1, 0, 0)), bcast);
                     auto hi  = _mm256_and_si256(_mm256_srlv_epi32(vh, shr), m3);
                     xv[ib32] = _mm256_add_epi8(_mm256_or_si256(lo, _mm256_slli_epi16(hi, 4)), m32);
                 }
@@ -3037,11 +3038,12 @@ void iqk_convert_q3_k_r4_q8_k_r16(int n, const void * vx, size_t bx, void * vy, 
                     ls[2*ib32+0] = s1 - 32;
                     ls[2*ib32+1] = s2 - 32;
                     const uint8_t * q = src.qs + 32*ib32 + 4*kk;
-                    uint32_t w[2], h32;
-                    std::memcpy(w+0, q + 0, 4); std::memcpy(w+1, q + 16, 4);
+                    int32_t w0, w1;
+                    uint32_t h32;
+                    std::memcpy(&w0, q + 0, 4); std::memcpy(&w1, q + 16, 4);
                     std::memcpy(&h32, src.qh + 16*ib32 + 4*kk, 4);
                     auto v = _mm256_permutevar8x32_epi32(
-                                 _mm256_castsi128_si256(_mm_loadl_epi64((const __m128i *)w)), bcast);
+                                 _mm256_castsi128_si256(_mm_setr_epi32(w0, w1, 0, 0)), bcast);
                     v = _mm256_and_si256(_mm256_srlv_epi32(v, shr), ml);
                     auto hsel = _mm256_and_si256(_mm256_set1_epi32(h32), hmask);
                     v = _mm256_or_si256(v, _mm256_and_si256(_mm256_cmpeq_epi8(hsel, hmask), mh));
@@ -3103,13 +3105,13 @@ void iqk_convert_iq4_xs_r8_q8_k_r16(int n, const void * vx, size_t bx, void * vy
                     const uint8_t sh = (src.scales_h[is%16] >> 2*(is/16)) & 3;
                     ls[2*ib+0] = ls[2*ib+1] = (sl | (sh << 4)) - 32;
                     const uint8_t * q = src.qs + 128*ib + 4*kk;
-                    uint32_t w[4];
-                    std::memcpy(w+0, q +  0, 4);
-                    std::memcpy(w+1, q + 32, 4);
-                    std::memcpy(w+2, q + 64, 4);
-                    std::memcpy(w+3, q + 96, 4);
+                    int32_t w0, w1, w2, w3;
+                    std::memcpy(&w0, q +  0, 4);
+                    std::memcpy(&w1, q + 32, 4);
+                    std::memcpy(&w2, q + 64, 4);
+                    std::memcpy(&w3, q + 96, 4);
                     auto v   = _mm256_permutevar8x32_epi32(
-                                   _mm256_castsi128_si256(_mm_loadu_si128((const __m128i *)w)), dup);
+                                   _mm256_castsi128_si256(_mm_setr_epi32(w0, w1, w2, w3)), dup);
                     auto lo  = _mm256_and_si256(v, m4);
                     auto hi  = _mm256_and_si256(_mm256_srli_epi16(v, 4), m4);
                     auto nib = _mm256_blend_epi32(lo, hi, 0xAA);

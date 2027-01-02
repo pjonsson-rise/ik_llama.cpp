@@ -704,13 +704,13 @@ template <int nr, int scale_block = 16> struct Q8KRowRepacker {
 template <int scale_block> struct Q8KRowRepacker<16, scale_block> {
     alignas(64) __m512i prod[8*16];
     alignas(64) __m256i stage[8*16];
-    alignas(64) int32_t rmax[16];
-    alignas(64) float   drow[16];
+    __m512i rmax = _mm512_setzero_si512();
+    __m512  drow = _mm512_setzero_ps();
     alignas(64) float   inv[16];
     float d0 = 1.f;
     IQK_ALWAYS_INLINE inline void row(int k, float d, float d0_row, const __m256i * qx, const int16_t * scales, float *, int8_t *) {
         d0 = d0_row;
-        drow[k] = d;
+        drow = _mm512_mask_mov_ps(drow, (__mmask16)(1u << k), _mm512_set1_ps(d));
         auto max_i16 = _mm512_setzero_si512();
         for (int ib32 = 0; ib32 < 8; ++ib32) {
             auto s = scale_block == 32 ? _mm512_set1_epi16(scales[2*ib32])
@@ -721,14 +721,15 @@ template <int scale_block> struct Q8KRowRepacker<16, scale_block> {
         }
         auto max16 = _mm256_max_epi16(_mm512_castsi512_si256(max_i16), _mm512_extracti64x4_epi64(max_i16, 1));
         auto max8 = _mm_max_epi16(_mm256_castsi256_si128(max16), _mm256_extracti128_si256(max16, 1));
-        rmax[k] = 0xffff - _mm_extract_epi16(_mm_minpos_epu16(_mm_xor_si128(max8, _mm_set1_epi16(-1))), 0);
+        rmax = _mm512_mask_set1_epi32(rmax, (__mmask16)(1u << k),
+                0xffff - _mm_extract_epi16(_mm_minpos_epu16(_mm_xor_si128(max8, _mm_set1_epi16(-1))), 0));
     }
     inline void flush(float * y_d, int8_t * y_qs) {
-        auto dn = _mm512_mul_ps(_mm512_cvtepi32_ps(_mm512_load_si512(rmax)), _mm512_set1_ps(d0));
+        auto dn = _mm512_mul_ps(_mm512_cvtepi32_ps(rmax), _mm512_set1_ps(d0));
         auto small = _mm512_cmp_ps_mask(dn, _mm512_set1_ps(1.f), _CMP_LT_OQ);
         dn = _mm512_mask_blend_ps(small, dn, _mm512_set1_ps(1.f));
         _mm512_store_ps(inv, _mm512_div_ps(_mm512_set1_ps(1.f), dn));
-        _mm512_storeu_ps(y_d, _mm512_mul_ps(_mm512_load_ps(drow), dn));
+        _mm512_storeu_ps(y_d, _mm512_mul_ps(drow, dn));
         for (int k = 0; k < 16; ++k) rescale(prod + 8*k, inv[k], !((small >> k) & 1), stage + k);
         transpose_xor(stage, y_qs);
     }
